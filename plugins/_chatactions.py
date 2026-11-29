@@ -205,7 +205,8 @@ async def chatBot_replies(e):
             LOGS.exception(er)
     key = udB.get_key("CHATBOT_USERS") or {}
     if e.text and key.get(e.chat_id) and sender.id in key[e.chat_id]:
-        msg = await get_chatbot_reply(e.message.message)
+        persona = (udB.get_key("CHATBOT_PERSONAS") or {}).get(e.chat_id, {}).get(sender.id)
+        msg = await get_chatbot_reply(e.message.message, persona=persona)
         if msg:
             sleep = udB.get_key("CHATBOT_SLEEP") or 1.5
             await asyncio.sleep(sleep)
