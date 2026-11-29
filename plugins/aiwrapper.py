@@ -22,8 +22,8 @@
 
 Set custom models using:
     • OPENAI_MODEL: default: gpt-4o-mini
-    • ANTHROPIC_MODEL: claude-3-opus-20240229
-    • GEMINI_MODEL: gemini-1.5-flash
+    • ANTHROPIC_MODEL: claude-haiku-5-5
+    • GEMINI_MODEL: gemini-flash-latest
     • DEEPSEEK_MODEL: deepseek-chat
 """
 
@@ -36,14 +36,14 @@ import asyncio
 ENDPOINTS = {
     "gpt": "https://api.openai.com/v1/chat/completions",
     "antr": "https://api.anthropic.com/v1/messages",
-    "gemini": "https://generativelanguage.googleapis.com/v1beta/chat/completions",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
     "deepseek": "https://api.deepseek.com/chat/completions"
 }
 
 DEFAULT_MODELS = {
     "gpt": "gpt-4o-mini",
-    "antr": "claude-3-opus-20240229",
-    "gemini": "gemini-1.5-flash",
+    "antr": "claude-haiku-5-5",
+    "gemini": "gemini-flash-latest",
     "deepseek": "deepseek-chat"
 }
 
@@ -131,6 +131,7 @@ async def get_ai_response(provider, prompt, api_key, stream=False):
             headers["anthropic-version"] = "2023-06-01"
             data = {
                 "model": model,
+                "max_tokens": 16000,
                 "messages": [{"role": "user", "content": prompt}],
                 "stream": stream
             }
@@ -142,7 +143,7 @@ async def get_ai_response(provider, prompt, api_key, stream=False):
                     json=data,
                     re_json=True
                 )
-                yield response["content"][0]["text"]
+                yield next(b["text"] for b in response["content"] if b["type"] == "text")
                 return
                 
             async with aiohttp.ClientSession() as session:
@@ -151,16 +152,21 @@ async def get_ai_response(provider, prompt, api_key, stream=False):
                     headers=headers,
                     json=data
                 ) as resp:
+                    if resp.status != 200:
+                        error_data = await resp.json(content_type=None)
+                        yield f"Error: {error_data.get('error', {}).get('message', resp.status)}"
+                        return
                     async for line in resp.content:
-                        if line:
-                            try:
-                                json_line = json.loads(line.decode('utf-8').strip())
-                                if 'content' in json_line:
-                                    content = json_line['content'][0]['text']
-                                    if content:
-                                        yield content
-                            except Exception:
-                                continue
+                        text = line.decode('utf-8').strip()
+                        if not text.startswith('data: '):
+                            continue
+                        try:
+                            delta = json.loads(text[6:]).get('delta', {})
+                        except json.JSONDecodeError:
+                            continue
+                        # thinking deltas are skipped; only the visible answer is shown
+                        if delta.get('type') == 'text_delta':
+                            yield delta['text']
 
         elif provider == "gemini":
             headers["Authorization"] = f"Bearer {api_key}"
@@ -269,7 +275,7 @@ async def get_ai_response(provider, prompt, api_key, stream=False):
                     async for line in resp.content:
                         if line:
                             try:
-                                json_line = json.loads(line.decode('utf-8').strip())
+                                json_line = json.loads(line.decode('utf-8').strip().removeprefix('data: '))
                                 if 'choices' in json_line and json_line['choices']:
                                     content = json_line['choices'][0].get('delta', {}).get('content', '')
                                     if content:
