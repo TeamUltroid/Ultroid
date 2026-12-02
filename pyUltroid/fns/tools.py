@@ -178,7 +178,7 @@ def get_msg_button(texts: str):
         text, url = z
         urls = url.split("|")
         url = urls[0]
-        if len(urls) > 1:
+        if len(urls) > 1 and btn:
             btn[-1].append([text, url])
         else:
             btn.append([[text, url]])
