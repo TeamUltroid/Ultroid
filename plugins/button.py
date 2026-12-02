@@ -48,6 +48,8 @@ async def butt(event):
                 f"**Please give some text in correct format.**\n\n`{HNDLR}help button`",
             )
     text, buttons = get_msg_button(text)
+    if not buttons:
+        return await event.eor(f"**No button found.**\n`{HNDLR}help button`", time=8)
     if buttons:
         buttons = create_tl_btn(buttons)
     await something(event, text, media, buttons)
